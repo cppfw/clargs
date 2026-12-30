@@ -359,6 +359,50 @@ const tst::set set("basic", [](tst::suite& suite){
 		tst::check_eq(res[2], "c = dkg"s, [&](auto& o){o << "res[2] = " << res[2];}, SL);
 	});
 
+	suite.add("required_long_value", []{
+		clargs::parser p;
+		std::vector<std::string> values;
+		p.add('n', "number", "description", [&](std::string_view value){values.emplace_back(value);});
+		p.add("name", "description", [&](std::string_view value){values.emplace_back(value);});
+
+		std::vector<const char*> args = {
+			"--number", "-42", "--name", "--number", "--name=a=b", "--name=", "file"
+		};
+		auto remaining = p.parse(utki::make_span(args));
+
+		tst::check(values == std::vector<std::string>{"-42", "--number", "a=b", ""}, SL);
+		tst::check(remaining == std::vector<std::string>{"file"}, SL);
+	});
+
+	suite.add("optional_long_value_leaves_next_argument", []{
+		clargs::parser p;
+		std::vector<std::string> values;
+		p.add("color", "description",
+			[&](std::string_view value){values.emplace_back(value);},
+			[&](){values.emplace_back("auto");}
+		);
+
+		std::vector<const char*> args = {"--color", "file", "--color=always"};
+		auto remaining = p.parse(utki::make_span(args));
+
+		tst::check(values == std::vector<std::string>{"auto", "always"}, SL);
+		tst::check(remaining == std::vector<std::string>{"file"}, SL);
+	});
+
+	suite.add("missing_required_long_value", []{
+		clargs::parser p;
+		p.add("output", "description", [](std::string_view){});
+		std::vector<const char*> args = {"--output"};
+
+		try{
+			p.parse(utki::make_span(args));
+		}catch(const std::invalid_argument& e){
+			tst::check_eq(std::string(e.what()), "argument 'output' requires value"s, SL);
+			return;
+		}
+		tst::check(false, SL);
+	});
+
 	suite.add("parsing_of_subcommands", []{
 		clargs::parser p;
 

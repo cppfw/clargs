@@ -206,21 +206,18 @@ std::vector<std::string> parser::parse(utki::span<std::string_view> args)
 	for (auto i = args.begin(); i != args.end() && !this->stop_parsing_requested; ++i) {
 		std::string arg(*i);
 
-		if (this->is_key_parsing_enabled &&
-			arg.size() >= long_key_prefix.size()
+		if (this->is_key_parsing_enabled && arg.size() >= short_key_argument_size && arg[0] == '-') {
 			// NOLINTNEXTLINE(modernize-use-starts-ends-with, "std::string::starts_with is C++20, keep clargs C++17-compliant")
-			&& arg.find(long_key_prefix) == 0)
-		{
-			this->parse_long_key_argument(arg);
-		} else if (this->is_key_parsing_enabled && arg.size() >= short_key_argument_size && arg[0] == '-') {
-			auto h = this->parse_short_keys_batch(arg);
+			bool is_long = arg.find(long_key_prefix) == 0;
+			auto h = is_long ? this->parse_long_key_argument(arg) : this->parse_short_keys_batch(arg);
 
 			if (h) {
 				// value is the next argument
 				++i;
 				if (i == args.end()) {
 					std::stringstream ss;
-					ss << "argument '" << arg.back() << "' requires value";
+					auto key = arg.substr(is_long ? long_key_prefix.size() : arg.size() - 1);
+					ss << "argument '" << key << "' requires value";
 					throw std::invalid_argument(ss.str());
 				}
 				(*h)(*i);
@@ -250,7 +247,7 @@ std::vector<std::string> parser::parse(utki::span<std::string_view> args)
 	return ret;
 }
 
-void parser::parse_long_key_argument(std::string_view arg)
+std::function<void(std::string_view)>* parser::parse_long_key_argument(std::string_view arg)
 {
 	auto equals_pos = arg.find("=");
 	if (equals_pos != std::string::npos) {
@@ -266,20 +263,23 @@ void parser::parse_long_key_argument(std::string_view arg)
 				throw std::invalid_argument(ss.str());
 			}
 			i->second.value_handler(std::move(value));
-			return;
+			return nullptr;
 		}
 	} else {
 		auto key = arg.substr(long_key_prefix.size());
 		auto i = this->arguments.find(key);
 		if (i != this->arguments.end()) {
-			utki::assert(i->second.boolean_handler != nullptr, SL);
+			if (!i->second.boolean_handler) {
+				utki::assert(i->second.value_handler != nullptr, SL);
+				return &i->second.value_handler;
+			}
 			i->second.boolean_handler();
-			return;
+			return nullptr;
 		} else if (arg.size() == 2) {
 			utki::assert(arg == "--", SL);
 			// default handling of '--' argument is disabling key arguments parsing
 			this->set_key_parsing(false);
-			return;
+			return nullptr;
 		}
 	}
 	std::stringstream ss;
