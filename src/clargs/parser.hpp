@@ -41,6 +41,9 @@ namespace clargs {
  * It holds information about all known command line arguments with corresponding
  * handler functions. When parsing command line aruments it calls user supplied callback
  * functions for each encountered known argument from command line.
+ * Required long argument values can be passed as '--key=value' or '--key value'.
+ * If a default value handler is registered, '--key' calls it without consuming
+ * the next argument. Use '--key=value' to override the default.
  */
 class parser
 {
@@ -340,10 +343,8 @@ private:
 		std::function<void()> boolean_handler
 	);
 
-	void parse_long_key_argument(std::string_view arg);
-
-	// returns pointer to last argument's value handler in case value is the next argument.
-	// returns nullptr otherwise.
+	// Both return the value handler if the next argument is required, nullptr otherwise.
+	std::function<void(std::string_view)>* parse_long_key_argument(std::string_view arg);
 	std::function<void(std::string_view)>* parse_short_keys_batch(std::string_view arg);
 };
 
